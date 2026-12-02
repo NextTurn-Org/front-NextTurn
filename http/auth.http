@@ -1,0 +1,115 @@
+# Requêtes de l'API d'authentification (back-NextTurn)
+# Fonctionne avec l'extension VS Code "REST Client" et le client HTTP JetBrains.
+# Le back doit tourner (docker compose up) : par défaut sur http://localhost:8080.
+
+@baseUrl = http://localhost:8080
+
+### Inscription — champs obligatoires seulement (201)
+POST {{baseUrl}}/api/register
+Content-Type: application/json
+Accept: application/json
+
+{
+  "email": "joueur1@example.com",
+  "password": "MonMotDePasse2026",
+  "displayName": "Joueur1"
+}
+
+### Inscription — avec les champs optionnels (201)
+POST {{baseUrl}}/api/register
+Content-Type: application/json
+Accept: application/json
+
+{
+  "email": "joueur2@example.com",
+  "password": "Mdp-Court#42",
+  "displayName": "Joueur2",
+  "avatarUrl": "https://example.com/avatar.png",
+  "bio": "Fan de jeux de plateau"
+}
+
+### Erreur — email ou pseudo déjà utilisé (409), relancer après la 1re requête
+POST {{baseUrl}}/api/register
+Content-Type: application/json
+Accept: application/json
+
+{
+  "email": "joueur1@example.com",
+  "password": "MonMotDePasse2026",
+  "displayName": "Joueur1"
+}
+
+### Erreur — champs manquants (422)
+POST {{baseUrl}}/api/register
+Content-Type: application/json
+Accept: application/json
+
+{}
+
+### Erreur — mot de passe et pseudo invalides (422)
+# Mot de passe (CNIL) : 1 majuscule, 1 minuscule, 1 chiffre, et
+#   - 12 caractères min. avec un caractère spécial (! ? @ # $ % & * - _ . ...)
+#   - ou 14 caractères min. sans caractère spécial.
+#   Interdits : espaces, accents, emojis.
+# Pseudo : 3 à 30 caractères, lettres sans accent + chiffres.
+POST {{baseUrl}}/api/register
+Content-Type: application/json
+Accept: application/json
+
+{
+  "email": "pas-un-email",
+  "password": "court!é",
+  "displayName": "Lé o!"
+}
+
+# ---------------------------------------------------------------------------
+# Connexion (JWT)
+# Le token renvoyé est réutilisé automatiquement par les requêtes suivantes
+# grâce à "# @name login" (syntaxe de l'extension VS Code REST Client).
+# 3 échecs avec le même email (et la même IP) -> 429 pendant 10 minutes.
+# ---------------------------------------------------------------------------
+
+### Connexion — OK (200) : { token, user }
+# @name login
+POST {{baseUrl}}/api/login
+Content-Type: application/json
+Accept: application/json
+
+{
+  "email": "joueur1@example.com",
+  "password": "MonMotDePasse2026"
+}
+
+### Connexion — mauvais mot de passe (401), au 4e essai : 429 + header Retry-After
+POST {{baseUrl}}/api/login
+Content-Type: application/json
+Accept: application/json
+
+{
+  "email": "joueur1@example.com",
+  "password": "MauvaisMotDePasse1"
+}
+
+### Connexion — champ manquant (422)
+POST {{baseUrl}}/api/login
+Content-Type: application/json
+Accept: application/json
+
+{
+  "email": "joueur1@example.com"
+}
+
+# ---------------------------------------------------------------------------
+# Connexion automatique : le front envoie le JWT déjà stocké.
+# 200 -> l'utilisateur est connecté ; 401 -> retour à l'écran de connexion
+#   (code : token_missing | token_invalid | token_expired)
+# ---------------------------------------------------------------------------
+
+### Utilisateur courant avec le token (200) — lancer "Connexion — OK" avant
+GET {{baseUrl}}/api/me
+Accept: application/json
+Authorization: Bearer {{login.response.body.token}}
+
+### Utilisateur courant sans token (401 token_missing)
+GET {{baseUrl}}/api/me
+Accept: application/json
